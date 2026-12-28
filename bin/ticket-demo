@@ -1,0 +1,33 @@
+#!/usr/bin/env ruby
+require_relative "../config/environment"
+
+# Races buyers for the one ticket of a new event, then releases and confirms.
+# Each run uses a new event, so each run starts with one ticket.
+event = "ticket-demo-#{SecureRandom.hex(4)}"
+sale = TicketSale.ref(event)
+failures = 0
+
+check = lambda do |label, actual, expected|
+  ok = actual == expected
+  failures += 1 unless ok
+  puts "#{ok ? "PASS" : "FAIL"} #{label.ljust(22)} => #{actual.inspect}#{" (expected #{expected.inspect})" unless ok}"
+end
+
+puts "Solid Objects ticket demo"
+puts "Event: #{event}"
+
+check.call("ada holds", sale.hold(buyer: "ada").slice("held", "available"), { "held" => true, "available" => 0 })
+check.call("grace holds", sale.hold(buyer: "grace").slice("held", "available"), { "held" => false, "available" => 0 })
+check.call("ada releases", sale.release(buyer: "ada"), { "released" => true, "available" => 1 })
+check.call("grace holds again", sale.hold(buyer: "grace").slice("held", "available"), { "held" => true, "available" => 0 })
+check.call("grace confirms", sale.confirm(buyer: "grace"), { "confirmed" => true, "available" => 0 })
+check.call("ada holds after sale", sale.hold(buyer: "ada").slice("held", "available"), { "held" => false, "available" => 0 })
+
+reloaded = TicketSale.ref(event).status
+check.call("reloaded sold", reloaded.fetch("sold").keys, [ "grace" ])
+
+abort "Solid Objects ticket demo failed" if failures.positive?
+
+puts
+puts "The one ticket went to ada, then to grace after ada released it, and grace"
+puts "bought it. The purchase is stored in storage/#{Rails.env}.sqlite3."
